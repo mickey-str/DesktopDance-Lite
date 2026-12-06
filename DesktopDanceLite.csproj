@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <LangVersion>12</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>DesktopDanceLite</AssemblyName>
+    <RootNamespace>DesktopDance</RootNamespace>
+    <Version>1.0.0</Version>
+    <Product>DesktopDance Lite</Product>
+    <AssemblyTitle>DesktopDance Lite</AssemblyTitle>
+    <Authors>Jennifer Fang</Authors>
+    <Company>Jennifer Fang</Company>
+    <Copyright>Copyright (c) 2026 Jennifer Fang. Noncommercial use only.</Copyright>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <!-- Windows 11 x64 单文件、自包含发布（普通 dotnet publish -c Release 即可） -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>embedded</DebugType>
+    <!-- 让非 Windows 的机器也能做编译检查 -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 内置歌曲播放：Mp3FileReader 解码 + WaveOutEvent 输出（完整 NAudio），
+         Media Foundation 备选解码（NAudio.Wasapi）。MIT 许可。 -->
+    <PackageReference Include="NAudio" Version="2.2.1" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 打篮球的动作数据（与上游 DesktopDance 同一份数据），构建时嵌进 exe -->
+    <EmbeddedResource Include="Assets\basketball-motion.json" LogicalName="basketball-motion.json" />
+    <!-- 内置歌曲：构建时嵌进 exe。换歌 = 替换这个文件后重新构建（见 README）。 -->
+    <EmbeddedResource Include="Assets\ji-ni-tai-mei.mp3" LogicalName="song.mp3" />
+  </ItemGroup>
+
+</Project>

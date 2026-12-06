@@ -1,4 +1,9 @@
-build/
-dist/
+bin/
+obj/
+publish/
+selftest-out/
+checktest-out/
+livetest-out/
+*.user
+.vs/
 .DS_Store
-*.xcuserstate
