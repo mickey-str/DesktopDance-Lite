@@ -47,6 +47,8 @@ namespace DesktopDance
         public DanceState State { get; private set; } = DanceState.Idle;
         /// <summary>舞台撤掉、桌面已恢复时触发（在界面线程上）。正常模式下 Program 用它退出程序。</summary>
         public event Action? Finished;
+        /// <summary>鼠标点中了「篮球」（关闭键）。在界面线程上触发。</summary>
+        public event Action? BallClicked;
         public readonly HotKeys HotKeys = new HotKeys();
 
         StageWindow? stage;
@@ -71,6 +73,7 @@ namespace DesktopDance
         double transStart, transDur = 0.6, transStagger;
         int frames;
         double fpsStamp;
+        bool lmbDown;                    // 上一帧鼠标左键是不是按下的（轮询检测「点中篮球」）
 
         // 篮球在屏幕上的圆形区域：每一帧更新，鼠标钩子线程点击时用它判断有没有点中篮球（= 关闭键）
         readonly object ballGate = new object();
@@ -296,6 +299,7 @@ namespace DesktopDance
             }
             stageUp = false;
             HotKeys.SetEscape(false);
+            lmbDown = false;
             lock (ballGate) ballVisible = false;                    // 舞台没了，篮球也就不再可点
             Dictionary<string, POINT>? before = load != null && load.PositionsFromShell ? load.Snapshot : null;
             load = null;
@@ -463,8 +467,23 @@ namespace DesktopDance
                 poses[i].P = new Vec(M.Clamp(p.X, safe.MinX, safe.MaxX), M.Clamp(p.Y, safe.MinY, safe.MaxY));
             }
             UpdateBallScreen(poses);
+            PollBallClick();
             wnd.Host.Apply(poses);
             lastPoses = poses;
+        }
+
+        /// <summary>
+        /// 关闭键 = 篮球：每帧轮询鼠标左键，按下那一刻看光标是不是落在篮球上。
+        /// 不用全局鼠标钩子（杀软对 WH_MOUSE_LL 很敏感，容易误报），成本也更低。
+        /// </summary>
+        void PollBallClick()
+        {
+            if (State != DanceState.Running) { lmbDown = false; return; }
+            bool down = (Native.GetAsyncKeyState(Native.VK_LBUTTON) & 0x8000) != 0;
+            bool was = lmbDown;
+            lmbDown = down;
+            if (down && !was && Native.GetCursorPos(out POINT pt) && HitBall(pt.X, pt.Y))
+                BallClicked?.Invoke();
         }
 
         /// <summary>

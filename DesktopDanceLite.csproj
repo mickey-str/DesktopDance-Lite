@@ -9,7 +9,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>DesktopDanceLite</AssemblyName>
     <RootNamespace>DesktopDance</RootNamespace>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <Product>DesktopDance Lite</Product>
     <AssemblyTitle>DesktopDance Lite</AssemblyTitle>
     <Authors>Jennifer Fang</Authors>

@@ -77,6 +77,18 @@
 | `src/Native.cs` | 新增 `WS_EX_LAYERED` / `WS_EX_TRANSPARENT` / `LWA_ALPHA` 与 `SetLayeredWindowAttributes` |
 | `DesktopDanceLite.csproj` | 版本 1.1.0 → 1.2.0 |
 
+## 八、v1.3.0（去掉全局鼠标钩子，降低杀软误报）
+
+问题：v1.2.0 被 Windows Defender 当可疑程序隔离删除（点「运行」没反应、文件消失）——全局鼠标钩子 `WH_MOUSE_LL` 是杀软重点关注的行为。
+
+| 文件 | 改动 |
+| --- | --- |
+| `src/HotKeys.cs` | 删除全局鼠标钩子，只保留 Esc 热键 |
+| `src/Controller.cs` | 改为界面线程每帧轮询鼠标左键（`GetAsyncKeyState`）：按下那一刻看光标是否落在篮球上，是就触发关闭 |
+| `src/Native.cs` | 删除钩子相关 API（SetWindowsHookEx 等），新增 `GetAsyncKeyState` |
+| `src/Program.cs` | 接线改为 `BallClicked` 事件 → 图标飞回原位后关闭 |
+| `DesktopDanceLite.csproj` | 版本 1.2.0 → 1.3.0 |
+
 ## 五、保留不变的
 
 - `LICENSE`（PolyForm Noncommercial 1.0.0，作者 Jennifer Fang 署名与版权声明原样保留）。

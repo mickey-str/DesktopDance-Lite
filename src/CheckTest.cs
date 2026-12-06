@@ -145,10 +145,7 @@ namespace DesktopDance
             Check(c.BeatLocked, "节拍检测锁上了歌曲的拍子（BeatClock.Locked）");
             Check(c.Bpm >= 60 && c.Bpm <= 200, "BPM 估计在合理范围（" + c.Bpm + "）");
 
-            // —— 关闭键 = 篮球：把鼠标移到篮球上点一下（模拟真实点击，走全局鼠标钩子）——
-            if (c.HotKeys.MouseHookActive) Note("鼠标钩子已装上（点篮球关闭生效）");
-            else Check(false, "鼠标钩子没能装上（点篮球关闭会失效）");
-
+            // —— 关闭键 = 篮球：把鼠标移到篮球上点一下（模拟真实点击，由界面线程轮询发现）——
             // 先验证「在别的地方点一下不会关闭」（舞台要能鼠标穿透、跳舞继续）
             IntPtr stageHandle = Native.FindWindow(null, StageTitle);
             IntPtr under = Native.WindowFromPoint(new POINT { X = 10, Y = 10 });

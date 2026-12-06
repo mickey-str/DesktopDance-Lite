@@ -56,15 +56,12 @@ namespace DesktopDance
             };
             AppDomain.CurrentDomain.UnhandledException += (s, e) => Log.Write("未处理的错误：" + e.ExceptionObject);
 
-            // 关闭键 = 篮球：底层鼠标钩子（在热键线程上）判断这一下有没有点中篮球。
-            // 点中了：吞掉这次点击（不落到桌面/应用上），图标飞回原位后关闭舞台、退出程序。
-            // 没点中：原样放行，跳舞时点桌面、任务栏、别的应用都完全正常。
-            controller.HotKeys.MouseDown = (x, y) =>
+            // 关闭键 = 篮球：界面线程每帧轮询鼠标左键，按下那一刻光标在篮球上就关闭
+            // （图标飞回原位 → 撤舞台 → 停音乐 → 退出）。点别的地方完全不影响跳舞。
+            controller.BallClicked += () =>
             {
-                if (!controller.HitBall(x, y)) return false;
                 Log.Write("点中篮球：关闭");
-                app.Dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(() => controller.Stop(true)));
-                return true;
+                controller.Stop(true);
             };
 
             // 热键在自己的线程上。Esc = 紧急退出：停止音乐 → 关闭舞台 → 恢复桌面 → 退出程序。
