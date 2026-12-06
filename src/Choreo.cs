@@ -309,7 +309,9 @@ namespace DesktopDance
 
             var list = new List<Pose>(n + 4);
             double ballScale = Math.Min(k * 1.7, 1.25);
-            list.Add(new Pose(Scr(ball), spin, ballScale, ballScale, sk.BallAlpha, 2000));
+            // 关闭键 = 篮球：这个图标始终可见。动作数据里球被身体挡住 / 出画的时段原来是透明的，
+            // 那样会有好几秒点不到关闭键；这里让它一直显示（透明度和手写动作一样固定为 1）。
+            list.Add(new Pose(Scr(ball), spin, ballScale, ballScale, 1, 2000));
             // 头：一圈
             int hc = counts[0];
             for (int j = 0; j < hc; j++)

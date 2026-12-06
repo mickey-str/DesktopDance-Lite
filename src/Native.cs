@@ -50,6 +50,9 @@ namespace DesktopDance
         public static readonly IntPtr HWND_BOTTOM = new IntPtr(1);
         public const uint SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010;
         public const int WM_WINDOWPOSCHANGING = 0x0046, WM_MOUSEACTIVATE = 0x0021, WM_HOTKEY = 0x0312, WM_APP = 0x8000;
+        public const int WM_NCHITTEST = 0x0084, HTTRANSPARENT = -1;
+        public const int WM_LBUTTONDOWN = 0x0201, WH_MOUSE_LL = 14;
+        public const uint MOUSEEVENTF_LEFTDOWN = 0x0002, MOUSEEVENTF_LEFTUP = 0x0004;
         public const int MA_NOACTIVATE = 3;
         public const uint MOD_NOREPEAT = 0x4000;
         public const uint VK_ESCAPE = 0x1B;
@@ -125,6 +128,40 @@ namespace DesktopDance
 
         [DllImport("user32.dll")]
         public static extern IntPtr GetDC(IntPtr hWnd);
+
+        /// <summary>底层鼠标钩子（只用来判断有没有点中篮球；不进系统日志、不存任何数据）。</summary>
+        public delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam);
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct MSLLHOOKSTRUCT
+        {
+            public POINT pt;
+            public uint mouseData;
+            public uint flags;
+            public uint time;
+            public IntPtr dwExtraInfo;
+        }
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern IntPtr SetWindowsHookEx(int idHook, LowLevelMouseProc lpfn, IntPtr hMod, uint dwThreadId);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool UnhookWindowsHookEx(IntPtr hhk);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        public static extern bool GetCursorPos(out POINT pt);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr WindowFromPoint(POINT pt);
+
+        [DllImport("user32.dll")]
+        public static extern bool SetCursorPos(int x, int y);
+
+        [DllImport("user32.dll")]
+        public static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, UIntPtr dwExtraInfo);
 
         [DllImport("user32.dll")]
         public static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);

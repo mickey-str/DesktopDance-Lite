@@ -31,10 +31,12 @@ namespace DesktopDance
     }
 
     /// <summary>
-    /// 总控（DesktopDance Lite）：启动即开始，驱动每一帧。上游 DesktopDance DanceController 的精简版。
+    /// 总控（DesktopDance Lite）：启动即开始，一直跳下去，像壁纸一样常驻。
+    /// 上游 DesktopDance DanceController 的精简版 + 「常驻壁纸」改造：
+    /// 舞台窗口鼠标穿透，跳舞时桌面图标、任务栏、别的应用都能正常点。
+    /// 退出：点中篮球（关闭键），或按 Esc（紧急退出）。
     /// 安全模型不变：真实桌面图标从头到尾不被移动、不被隐藏、不被改名；
     /// 我们只是在它们上方盖一个属于本进程的窗口。窗口没了，桌面就是原样。
-    /// 退出（Esc / 点一下桌面）：停止音乐 → 关闭舞台 → 释放音频资源 → 只读复核图标位置 → 程序退出。
     /// </summary>
     public sealed class DanceController
     {
@@ -45,8 +47,6 @@ namespace DesktopDance
         public DanceState State { get; private set; } = DanceState.Idle;
         /// <summary>舞台撤掉、桌面已恢复时触发（在界面线程上）。正常模式下 Program 用它退出程序。</summary>
         public event Action? Finished;
-        /// <summary>用户在舞台（桌面）上点了一下。</summary>
-        public event Action? StageClicked;
         public readonly HotKeys HotKeys = new HotKeys();
 
         StageWindow? stage;
@@ -72,6 +72,14 @@ namespace DesktopDance
         int frames;
         double fpsStamp;
 
+        // 篮球在屏幕上的圆形区域：每一帧更新，鼠标钩子线程点击时用它判断有没有点中篮球（= 关闭键）
+        readonly object ballGate = new object();
+        int ballCx, ballCy;
+        double ballR;
+        bool ballVisible;
+        int monX, monY, monH;
+        double screenScale = 1, iconDip = 48;
+
         public DanceController(Dispatcher dispatcher)
         {
             this.dispatcher = dispatcher;
@@ -96,6 +104,23 @@ namespace DesktopDance
         /// <summary>舞台窗口开出来后自己检查到的层级情况（写日志和测试报告用）。</summary>
         public string StageLayerNote => stage?.LayerNote ?? "";
         public string AudioDebug => analyzer.DebugSummary() + "，" + (clock.Locked ? "已跟上声音" : "没有声音");
+
+        /// <summary>点（屏幕坐标）是否落在篮球上。鼠标钩子线程调用；点中了就是「按关闭键」。</summary>
+        public bool HitBall(int x, int y)
+        {
+            lock (ballGate)
+            {
+                if (!ballVisible) return false;
+                double dx = x - ballCx, dy = y - ballCy;
+                return dx * dx + dy * dy <= ballR * ballR;
+            }
+        }
+
+        /// <summary>篮球现在在屏幕上的圆形区域（给核对测试和自己检查用）。</summary>
+        public bool TryGetBallScreen(out int x, out int y, out double r)
+        {
+            lock (ballGate) { x = ballCx; y = ballCy; r = ballR; return ballVisible; }
+        }
 
         void SetState(DanceState s) => State = s;
 
@@ -150,6 +175,9 @@ namespace DesktopDance
             double k = sc.Scale;
             stageW = sc.MonW / k;
             stageH = sc.MonH / k;
+            monX = sc.MonX; monY = sc.MonY; monH = sc.MonH;
+            screenScale = k;
+            iconDip = res.IconDip;
             visibleLocal = new RectD((sc.WorkX - sc.MonX) / k, (sc.MonY + sc.MonH - sc.WorkY - sc.WorkH) / k, sc.WorkW / k, sc.WorkH / k);
             AssignHomes(res);
 
@@ -158,12 +186,6 @@ namespace DesktopDance
                 var host = new StageHost(stageW, stageH, res.IconDip, res.CellW - 6, k, items);
                 host.SetCurtain(res.Curtain, res.CurtainColor);
                 var wnd = new StageWindow(sc, host);
-                wnd.Clicked += () =>
-                {
-                    Log.Write("点击桌面，停止并退出");
-                    Stop(true);
-                    StageClicked?.Invoke();
-                };
                 Begin(wnd, res);
             }
             catch (Exception ex)
@@ -274,6 +296,7 @@ namespace DesktopDance
             }
             stageUp = false;
             HotKeys.SetEscape(false);
+            lock (ballGate) ballVisible = false;                    // 舞台没了，篮球也就不再可点
             Dictionary<string, POINT>? before = load != null && load.PositionsFromShell ? load.Snapshot : null;
             load = null;
             items = new List<DancerItem>();
@@ -439,8 +462,33 @@ namespace DesktopDance
                 Vec p = poses[i].P;
                 poses[i].P = new Vec(M.Clamp(p.X, safe.MinX, safe.MaxX), M.Clamp(p.Y, safe.MinY, safe.MaxY));
             }
+            UpdateBallScreen(poses);
             wnd.Host.Apply(poses);
             lastPoses = poses;
+        }
+
+        /// <summary>
+        /// 记下这一帧篮球在屏幕上的圆形区域（点中了就是「按关闭键」）。
+        /// 舞台坐标：原点左下、y 向上、单位 DIP；屏幕坐标：物理像素、原点左上。
+        /// </summary>
+        void UpdateBallScreen(Pose[] poses)
+        {
+            int bi = choreo.BallIndex;
+            bool on = State == DanceState.Running && bi >= 0 && bi < poses.Length && bi < dancerCount;
+            if (on)
+            {
+                Pose b = poses[bi];
+                if (b.Alpha > 0.25)
+                {
+                    double sx = M.Clamp(Math.Abs(b.Sx), 0.05, 3);
+                    double radius = Math.Max(16, iconDip * 0.5 * sx * screenScale + 8);       // 稍放宽，好点中
+                    int cx = monX + (int)Math.Round(b.P.X * screenScale);
+                    int cy = monY + monH - (int)Math.Round(b.P.Y * screenScale);
+                    lock (ballGate) { ballCx = cx; ballCy = cy; ballR = radius; ballVisible = true; }
+                    return;
+                }
+            }
+            lock (ballGate) ballVisible = false;
         }
     }
 }

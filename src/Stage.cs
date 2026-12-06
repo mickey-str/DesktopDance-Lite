@@ -216,14 +216,15 @@ namespace DesktopDance
 
     /// <summary>
     /// 盖在桌面图标正上方的窗口，铺满主显示器。
-    /// 它是一个普通窗口，但永远待在所有窗口的最底下、不抢焦点，看起来就是桌面本身。
+    /// 它是一个普通窗口，但永远待在所有窗口的最底下、不抢焦点，看起来就是桌面本身；
+    /// 而且鼠标穿透（WM_NCHITTEST 返回 HTTRANSPARENT）——跳舞时桌面、任务栏、别的应用都能正常点，
+    /// 只有全局鼠标钩子会留意有没有点中篮球。
     /// 它只活在本进程里：进程一结束（正常退出、崩溃、被任务管理器结束都一样），
     /// 系统会立刻把窗口收走，真实桌面原样露出来。程序没有对资源管理器做任何改动，所以没有东西需要「恢复」。
     /// </summary>
     public sealed class StageWindow : Window
     {
         public StageHost Host { get; }
-        public event Action? Clicked;
         readonly ScreenInfo screen;
         IntPtr hwnd;
         bool pinnedAboveDesktop;      // 退路生效后，不再把自己往最底下按
@@ -253,8 +254,6 @@ namespace DesktopDance
             host.HorizontalAlignment = HorizontalAlignment.Left;
             host.VerticalAlignment = VerticalAlignment.Top;
             Content = host;
-            // 有遮罩时真实图标看不见，点一下桌面就停止（免得隔着遮罩误操作）
-            MouseDown += (s, e) => { e.Handled = true; Clicked?.Invoke(); };
         }
 
         public void Open()
@@ -356,6 +355,12 @@ namespace DesktopDance
             {
                 handled = true;
                 return new IntPtr(Native.MA_NOACTIVATE);
+            }
+            else if (msg == Native.WM_NCHITTEST)
+            {
+                // 鼠标穿透：点击全部落到下面的桌面 / 应用上（只有全局鼠标钩子会留意有没有点中篮球）
+                handled = true;
+                return new IntPtr(Native.HTTRANSPARENT);
             }
             return IntPtr.Zero;
         }

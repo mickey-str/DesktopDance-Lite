@@ -50,6 +50,23 @@
 - NAudio.Wasapi 2.2.1（上游，听系统声音用）→ NAudio 2.2.1 + NAudio.Wasapi 2.2.1（Lite，播放内置 MP3 用）。
 - 其余依赖不变（.NET 8、WPF，均为上游已有）。
 
+## 六、v1.1.0 改造（常驻壁纸 / 点篮球关闭）
+
+需求：一直跳、像壁纸一样；跳舞时能正常点击应用；关闭键是它的篮球，点到了才能关闭。
+
+| 文件 | 改动 |
+| --- | --- |
+| `src/Stage.cs` | 舞台窗口增加鼠标穿透：`WM_NCHITTEST` 返回 `HTTRANSPARENT`，点击全部落到底下的桌面/应用；删除「点一下桌面就停止」的 MouseDown 处理 |
+| `src/HotKeys.cs` | 热键线程新增全局底层鼠标钩子（`WH_MOUSE_LL`）：只在点中篮球时吞掉这次点击并触发关闭，其他点击原样放行；退出时卸载钩子 |
+| `src/Native.cs` | 新增鼠标钩子 / 光标 / 模拟输入相关 API（SetWindowsHookEx、MSLLHOOKSTRUCT、WindowFromPoint、SetCursorPos、mouse_event） |
+| `src/Controller.cs` | 每帧记录篮球在屏幕上的圆形区域，提供 `HitBall` / `TryGetBallScreen`；删除「点击桌面停止」事件；舞台撤掉时篮球自动失效 |
+| `src/Choreo.cs` | 篮球图标常显（动作数据里球被挡住/出画的时段原来透明，会有好几秒点不到关闭键） |
+| `src/Program.cs` | 接线：鼠标钩子 → 点中篮球 → 图标飞回原位后关闭；Esc 保留为紧急退出；单实例提示文字更新 |
+| `src/CheckTest.cs` | 新增核对：舞台命中测试（鼠标穿透）、点别处不关闭、篮球坐标上报、点篮球关闭链路；先点篮球关闭再重新跳一轮测 Esc |
+| `DesktopDanceLite.csproj` | 版本 1.0.0 → 1.1.0 |
+
+行为变化总结：程序现在**常驻跳舞**（直到点篮球或按 Esc）；舞台**鼠标穿透**，跳舞时桌面/任务栏/其他应用正常点击；**关闭 = 点中篮球**；Esc 为兜底紧急退出。
+
 ## 五、保留不变的
 
 - `LICENSE`（PolyForm Noncommercial 1.0.0，作者 Jennifer Fang 署名与版权声明原样保留）。

@@ -31,7 +31,7 @@ namespace DesktopDance
             if (!first)
             {
                 if (check) return 4;          // 测试时不弹窗（没人去点「确定」）
-                MessageBox.Show("DesktopDance Lite 已经在运行了。按 Esc 或点一下桌面即可退出。",
+                MessageBox.Show("DesktopDance Lite 已经在运行了。点中跳舞的篮球（或按 Esc）即可关闭。",
                                 "DesktopDance Lite", MessageBoxButton.OK, MessageBoxImage.Information);
                 return 0;
             }
@@ -42,7 +42,7 @@ namespace DesktopDance
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var controller = new DanceController(app.Dispatcher);
 
-            // 舞台撤掉（Esc / 点桌面 / 出错）后，正常模式下退出程序；测试模式由测试脚本自己收尾。
+            // 舞台撤掉（点篮球 / Esc / 出错）后，正常模式下退出程序；测试模式由测试脚本自己收尾。
             CheckTest? test = null;
             if (check) test = CheckTest.Attach(app, controller, checkDir, hold);
             else controller.Finished += () => app.Shutdown();
@@ -56,7 +56,18 @@ namespace DesktopDance
             };
             AppDomain.CurrentDomain.UnhandledException += (s, e) => Log.Write("未处理的错误：" + e.ExceptionObject);
 
-            // 热键在自己的线程上。Esc = 停止音乐 → 关闭舞台 → 恢复桌面 → 退出程序。
+            // 关闭键 = 篮球：底层鼠标钩子（在热键线程上）判断这一下有没有点中篮球。
+            // 点中了：吞掉这次点击（不落到桌面/应用上），图标飞回原位后关闭舞台、退出程序。
+            // 没点中：原样放行，跳舞时点桌面、任务栏、别的应用都完全正常。
+            controller.HotKeys.MouseDown = (x, y) =>
+            {
+                if (!controller.HitBall(x, y)) return false;
+                Log.Write("点中篮球：关闭");
+                app.Dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(() => controller.Stop(true)));
+                return true;
+            };
+
+            // 热键在自己的线程上。Esc = 紧急退出：停止音乐 → 关闭舞台 → 恢复桌面 → 退出程序。
             // 界面线程 3 秒没反应（卡死）而舞台还盖着桌面：直接结束进程——窗口属于本进程，进程没了它就没了。
             controller.HotKeys.Pressed = id =>
             {

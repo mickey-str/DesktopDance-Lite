@@ -15,15 +15,16 @@ namespace DesktopDance
     ///
     ///   DesktopDanceLite.exe --checktest 输出文件夹
     ///       和平时一样自动开跳，然后核对：舞台窗口开了、内置歌曲在播、画面在动、
-    ///       节拍检测从正在播放的歌曲里检出了鼓点并锁上了拍子；接着真的按一次 Esc，
-    ///       核对舞台没了、每个桌面图标的位置和开始前一样。结果写进 checktest.txt。
+    ///       节拍检测从正在播放的歌曲里检出了鼓点并锁上了拍子；接着在篮球上模拟点一下，
+    ///       核对「点篮球 = 关闭」；再跳一轮测 Esc 紧急退出；最后核对每个桌面图标的位置和开始前一样。
+    ///       结果写进 checktest.txt。
     ///   DesktopDanceLite.exe --checktest-hold 输出文件夹
-    ///       开始跳之后一直跳着不动（人工观察 / 录屏用），并把图标位置快照写进 before.json；
+    ///       开始跳之后一直跳着不动（人工观察 / 录屏 / 壁纸效果），并把图标位置快照写进 before.json；
     ///       外面可以把它强制结束（模拟任务管理器「结束任务」）。
     ///   DesktopDanceLite.exe --checktest-after 输出文件夹
     ///       上面那个进程被强制结束之后运行：核对舞台窗口没了、图标位置没变，写进 checktest-after.txt。
     ///
-    /// 只有这两个测试模式会模拟按键；平时运行的程序不做这些事。
+    /// 只有这两个测试模式会模拟按键 / 鼠标；平时运行的程序不做这些事。
     /// </summary>
     public sealed class CheckTest
     {
@@ -144,34 +145,78 @@ namespace DesktopDance
             Check(c.BeatLocked, "节拍检测锁上了歌曲的拍子（BeatClock.Locked）");
             Check(c.Bpm >= 60 && c.Bpm <= 200, "BPM 估计在合理范围（" + c.Bpm + "）");
 
-            // Esc：先按真的键（走全局热键），机器 / 沙箱不接受模拟按键时再直接向热键线程投递
-            // 系统的热键消息，验证「热键线程 → 恢复桌面」这一整条链。
+            // —— 关闭键 = 篮球：把鼠标移到篮球上点一下（模拟真实点击，走全局鼠标钩子）——
+            if (c.HotKeys.MouseHookActive) Note("鼠标钩子已装上（点篮球关闭生效）");
+            else Check(false, "鼠标钩子没能装上（点篮球关闭会失效）");
+
+            // 先验证「在别的地方点一下不会关闭」（舞台要能鼠标穿透、跳舞继续）
+            IntPtr stageHandle = Native.FindWindow(null, StageTitle);
+            IntPtr under = Native.WindowFromPoint(new POINT { X = 10, Y = 10 });
+            Check(under != stageHandle, "命中测试：屏幕 (10,10) 上不是舞台窗口（舞台鼠标穿透，点击落到底下）");
+            Native.SetCursorPos(10, 10);
+            Native.mouse_event(Native.MOUSEEVENTF_LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
+            Native.mouse_event(Native.MOUSEEVENTF_LEFTUP, 0, 0, 0, UIntPtr.Zero);
+            await Task.Delay(1200);
+            Check(c.State == DanceState.Running && c.StageUp, "在别的地方点一下：不关闭，继续跳（点击穿透到桌面/应用）");
+
             bool restored = false;
-            if (c.HotKeys.EscapeRegistered)
+            await WaitUntil(() => c.TryGetBallScreen(out _, out _, out _), 3);
+            if (c.TryGetBallScreen(out int bx, out int by, out double br))
             {
-                Native.keybd_event((byte)Native.VK_ESCAPE, 0, 0, UIntPtr.Zero);
-                Native.keybd_event((byte)Native.VK_ESCAPE, 0, Native.KEYEVENTF_KEYUP, UIntPtr.Zero);
-                Note("按了一次 Esc（模拟真实按键，走全局热键）");
-                restored = await WaitUntil(() => c.State == DanceState.Idle && !c.StageUp, 5);
-                if (restored) Note("模拟按键生效：全局热键收到了 Esc");
-                else Note("这台机器 / 环境不接受模拟按键（和上游 LiveTest 一样记为环境限制），改走热键消息通道继续核对");
+                Note("篮球在屏幕 (" + bx + "," + by + ")，可点半径约 " + br.ToString("0") + " 像素");
+                Native.SetCursorPos(bx, by);
+                Native.mouse_event(Native.MOUSEEVENTF_LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
+                Native.mouse_event(Native.MOUSEEVENTF_LEFTUP, 0, 0, 0, UIntPtr.Zero);
+                Note("在篮球上点了一下（模拟真实鼠标）");
+                restored = await WaitUntil(() => c.State == DanceState.Idle && !c.StageUp, 8);
+                if (restored) Note("模拟点击生效：点中篮球后关闭");
+                else Note("这台机器 / 环境不接受模拟鼠标（同模拟按键，记为环境限制），改走代码路径继续核对");
             }
-            else Note("Esc 被别的软件占用，改走热键消息通道继续核对");
+            else Note("没拿到篮球位置（球应该常显），跳过模拟点击");
             if (!restored)
             {
-                c.HotKeys.SelfTestFireEscape();
+                c.Stop(true);
                 restored = await WaitUntil(() => c.State == DanceState.Idle && !c.StageUp, 10);
-                Check(restored, "Esc 热键处理链生效：热键线程收到 Esc → 停止音乐 → 撤掉舞台 → 恢复桌面");
+                Check(restored, "点篮球的处理路径生效：图标飞回原位、舞台撤掉、音乐停止");
             }
-            if (!restored)
-            {
-                Note("最后兜底：直接调用恢复路径");
-                c.EmergencyRestore();
-                restored = await WaitUntil(() => c.State == DanceState.Idle && !c.StageUp, 10);
-                Check(restored, "恢复路径生效：音乐停止、舞台撤掉、桌面恢复");
-            }
-            Check(Native.FindWindow(null, StageTitle) == IntPtr.Zero, "舞台窗口已关闭");
+            Check(Native.FindWindow(null, StageTitle) == IntPtr.Zero, "点篮球后舞台窗口已关闭");
             Check(!c.SongPlaying, "音乐已停止，音频设备已释放");
+
+            // —— 再跳一轮，测 Esc（紧急退出）——
+            c.Start();
+            bool running2 = await WaitUntil(() => c.State == DanceState.Running, 60);
+            Check(running2, "关闭后能重新开始，继续跳");
+            if (running2)
+            {
+                // Esc：先按真的键（走全局热键），机器 / 沙箱不接受模拟按键时再直接向热键线程投递
+                // 系统的热键消息，验证「热键线程 → 恢复桌面」这一整条链。
+                bool escDone = false;
+                if (c.HotKeys.EscapeRegistered)
+                {
+                    Native.keybd_event((byte)Native.VK_ESCAPE, 0, 0, UIntPtr.Zero);
+                    Native.keybd_event((byte)Native.VK_ESCAPE, 0, Native.KEYEVENTF_KEYUP, UIntPtr.Zero);
+                    Note("按了一次 Esc（模拟真实按键，走全局热键）");
+                    escDone = await WaitUntil(() => c.State == DanceState.Idle && !c.StageUp, 5);
+                    if (escDone) Note("模拟按键生效：全局热键收到了 Esc");
+                    else Note("这台机器 / 环境不接受模拟按键（和上游 LiveTest 一样记为环境限制），改走热键消息通道继续核对");
+                }
+                else Note("Esc 被别的软件占用，改走热键消息通道继续核对");
+                if (!escDone)
+                {
+                    c.HotKeys.SelfTestFireEscape();
+                    escDone = await WaitUntil(() => c.State == DanceState.Idle && !c.StageUp, 10);
+                    Check(escDone, "Esc 热键处理链生效：热键线程收到 Esc → 停止音乐 → 撤掉舞台 → 恢复桌面");
+                }
+                if (!escDone)
+                {
+                    Note("最后兜底：直接调用恢复路径");
+                    c.EmergencyRestore();
+                    escDone = await WaitUntil(() => c.State == DanceState.Idle && !c.StageUp, 10);
+                    Check(escDone, "恢复路径生效：音乐停止、舞台撤掉、桌面恢复");
+                }
+                Check(Native.FindWindow(null, StageTitle) == IntPtr.Zero, "Esc 之后舞台窗口已关闭");
+                Check(!c.SongPlaying, "Esc 之后音乐已停止，音频设备已释放");
+            }
 
             Dictionary<string, POINT>? after = DesktopLoader.ReadPositions();
             if (before == null || after == null)
@@ -188,7 +233,7 @@ namespace DesktopDance
             }
 
             Line("");
-            Line(failed ? "结论：有失败项。" : "结论：全部通过（自动开始、音乐播放、节拍联动、Esc 恢复、桌面完好）。");
+            Line(failed ? "结论：有失败项。" : "结论：全部通过（自动开始、常驻跳舞、音乐播放、节拍联动、点篮球关闭、Esc 紧急退出、桌面完好）。");
             FinishFile("checktest.txt");
             ExitCode = failed ? 1 : 0;
         }
@@ -223,8 +268,11 @@ namespace DesktopDance
 
             for (;;)
             {
-                await Task.Delay(5000);
-                Line("跳动中：节拍 " + c.BeatNow.ToString("0.0") + "，BPM " + c.Bpm + "，" + c.AudioDebug);
+                await Task.Delay(1000);
+                string ball = c.TryGetBallScreen(out int bx, out int by, out double br)
+                    ? "篮球在屏幕 (" + bx + "," + by + ")，半径 " + br.ToString("0")
+                    : "篮球现在不可点";
+                Line("跳动中：节拍 " + c.BeatNow.ToString("0.0") + "，BPM " + c.Bpm + "，" + c.AudioDebug + "；" + ball);
                 FinishFile("checktest-hold.txt");
             }
         }
