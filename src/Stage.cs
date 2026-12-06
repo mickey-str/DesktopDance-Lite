@@ -260,8 +260,14 @@ namespace DesktopDance
         {
             var helper = new WindowInteropHelper(this);
             hwnd = helper.EnsureHandle();
+            // 鼠标穿透：分层窗口 + 透明样式（WS_EX_LAYERED | WS_EX_TRANSPARENT）。
+            // 这是跨进程鼠标穿透的标准做法——只靠 WM_NCHITTEST 返回 HTTRANSPARENT 不能把点击交给别的进程
+            // （explorer 的桌面图标是另一个进程，所以那样点不到图标）。
+            // SetLayeredWindowAttributes(alpha=255) 保证窗口本身照常显示，只是不挡鼠标。
             long ex = Native.GetWindowLongPtr(hwnd, Native.GWL_EXSTYLE).ToInt64();
-            Native.SetWindowLongPtr(hwnd, Native.GWL_EXSTYLE, new IntPtr(ex | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW));
+            Native.SetWindowLongPtr(hwnd, Native.GWL_EXSTYLE,
+                new IntPtr(ex | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW | Native.WS_EX_LAYERED | Native.WS_EX_TRANSPARENT));
+            Native.SetLayeredWindowAttributes(hwnd, 0, 255, Native.LWA_ALPHA);
             HwndSource? src = HwndSource.FromHwnd(hwnd);
             src?.AddHook(WndProc);
             ToBottom();

@@ -47,6 +47,9 @@ namespace DesktopDance
         public const int GWL_EXSTYLE = -20;
         public const long WS_EX_TOOLWINDOW = 0x00000080L;
         public const long WS_EX_NOACTIVATE = 0x08000000L;
+        public const long WS_EX_LAYERED = 0x00080000L;
+        public const long WS_EX_TRANSPARENT = 0x00000020L;
+        public const uint LWA_ALPHA = 0x00000002;
         public static readonly IntPtr HWND_BOTTOM = new IntPtr(1);
         public const uint SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010;
         public const int WM_WINDOWPOSCHANGING = 0x0046, WM_MOUSEACTIVATE = 0x0021, WM_HOTKEY = 0x0312, WM_APP = 0x8000;
@@ -88,6 +91,10 @@ namespace DesktopDance
 
         [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
         public static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+        /// <summary>分层窗口（配合 WS_EX_TRANSPARENT 做真正的跨进程鼠标穿透）。</summary>
+        [DllImport("user32.dll")]
+        public static extern bool SetLayeredWindowAttributes(IntPtr hWnd, uint colorKey, byte alpha, uint flags);
 
         [DllImport("user32.dll", EntryPoint = "FindWindowExW", CharSet = CharSet.Unicode)]
         public static extern IntPtr FindWindowEx(IntPtr hWndParent, IntPtr hWndChildAfter, string? lpszClass, string? lpszWindow);

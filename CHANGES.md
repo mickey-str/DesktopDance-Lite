@@ -67,6 +67,16 @@
 
 行为变化总结：程序现在**常驻跳舞**（直到点篮球或按 Esc）；舞台**鼠标穿透**，跳舞时桌面/任务栏/其他应用正常点击；**关闭 = 点中篮球**；Esc 为兜底紧急退出。
 
+## 七、v1.2.0 修复（真正的跨进程鼠标穿透）
+
+问题：v1.1.0 只让 `WM_NCHITTEST` 返回 `HTTRANSPARENT`，对**别的进程**的窗口（explorer 的桌面图标）不生效——跳舞时点不到桌面图标。
+
+| 文件 | 改动 |
+| --- | --- |
+| `src/Stage.cs` | 舞台窗口改为**分层窗口**：`WS_EX_LAYERED \| WS_EX_TRANSPARENT` + `SetLayeredWindowAttributes(alpha=255)`，跨进程鼠标穿透（点击真正落到桌面图标/应用上），窗口本身照常显示 |
+| `src/Native.cs` | 新增 `WS_EX_LAYERED` / `WS_EX_TRANSPARENT` / `LWA_ALPHA` 与 `SetLayeredWindowAttributes` |
+| `DesktopDanceLite.csproj` | 版本 1.1.0 → 1.2.0 |
+
 ## 五、保留不变的
 
 - `LICENSE`（PolyForm Noncommercial 1.0.0，作者 Jennifer Fang 署名与版权声明原样保留）。
